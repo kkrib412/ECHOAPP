@@ -6,8 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -33,6 +31,18 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.Story
 import com.example.ui.MainViewModel
 import com.example.ui.theme.*
+
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.foundation.Canvas
+import kotlinx.coroutines.launch
 import java.util.*
 
 @Composable
@@ -249,7 +259,289 @@ fun KeeperDashboardScreen(viewModel: MainViewModel) {
 }
 
 @Composable
+fun InteractiveTimelineChart(
+    decades: List<String>,
+    counts: Map<String, Int>,
+    selectedDecade: String?,
+    onDecadeClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (decades.isEmpty()) return
+
+    val maxCount = remember(counts) {
+        val maxVal = counts.values.maxOrNull() ?: 0
+        if (maxVal == 0) 1 else maxVal
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = AgedParchment),
+        shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(1.dp, WalnutBrown.copy(alpha = 0.25f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("interactive_timeline_chart_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Timeline,
+                        contentDescription = "Timeline distribution chart icon",
+                        tint = WalnutBrown,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = "FAMILY HISTORY ROADMAP",
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        color = WalnutBrown,
+                        letterSpacing = 1.2.sp
+                    )
+                }
+
+                if (selectedDecade != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(WalnutBrown)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = "Showing $selectedDecade",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "Tap node to scroll",
+                        fontStyle = FontStyle.Italic,
+                        fontSize = 10.sp,
+                        color = MediumWarmBrown
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Graph Canvas with overlay touch elements
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(110.dp)
+            ) {
+                // Background Gridlines & Area Graph & Nodes
+                Canvas(
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    val width = size.width
+                    val height = size.height
+                    
+                    val xStep = if (decades.size > 1) {
+                        width / (decades.size - 1)
+                    } else {
+                        width
+                    }
+
+                    // Y translation helper (leaves 10dp bottom, 20dp top)
+                    fun getY(count: Int): Float {
+                        val percentage = count.toFloat() / maxCount
+                        val range = height - 30.dp.toPx()
+                        return height - 10.dp.toPx() - (percentage * range)
+                    }
+
+                    // 1. Draw horizontal gridlines (3 gridlines)
+                    val gridlineColor = WalnutBrown.copy(alpha = 0.08f)
+                    val strokeWidthValue = 1.dp.toPx()
+                    for (i in 0..2) {
+                        val gridY = 10.dp.toPx() + (height - 30.dp.toPx()) * (i / 2f)
+                        drawLine(
+                            color = gridlineColor,
+                            start = androidx.compose.ui.geometry.Offset(0f, gridY),
+                            end = androidx.compose.ui.geometry.Offset(width, gridY),
+                            strokeWidth = strokeWidthValue
+                        )
+                    }
+
+                    // 2. Draft the main Path of the curve
+                    val curvePath = Path()
+                    val fillPath = Path()
+
+                    val coordinates = decades.mapIndexed { index, dec ->
+                        val count = counts[dec] ?: 0
+                        val x = index * xStep
+                        val y = getY(count)
+                        androidx.compose.ui.geometry.Offset(x, y)
+                    }
+
+                    if (coordinates.isNotEmpty()) {
+                        // Populate stroke path
+                        curvePath.moveTo(coordinates[0].x, coordinates[0].y)
+                        for (i in 1 until coordinates.size) {
+                            curvePath.lineTo(coordinates[i].x, coordinates[i].y)
+                        }
+
+                        // Populate fill path
+                        fillPath.moveTo(coordinates[0].x, height)
+                        for (i in coordinates.indices) {
+                            fillPath.lineTo(coordinates[i].x, coordinates[i].y)
+                        }
+                        fillPath.lineTo(coordinates.last().x, height)
+                        fillPath.close()
+
+                        // Draw regional gradient fill (gorgeous premium graph style)
+                        drawPath(
+                            path = fillPath,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    WalnutBrown.copy(alpha = 0.3f),
+                                    WalnutBrown.copy(alpha = 0.01f)
+                                ),
+                                startY = 0f,
+                                endY = height
+                            ),
+                            style = Fill
+                        )
+
+                        // Draw path outline
+                        drawPath(
+                            path = curvePath,
+                            color = WalnutBrown,
+                            style = Stroke(
+                                width = 3.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                        )
+
+                        // 3. Draw nodes for each decade
+                        decades.forEachIndexed { index, dec ->
+                            val pt = coordinates[index]
+                            val isNodeSelected = selectedDecade == dec
+
+                            if (isNodeSelected) {
+                                // Double glowing halo rings
+                                drawCircle(
+                                    color = WalnutBrown.copy(alpha = 0.25f),
+                                    radius = 12.dp.toPx(),
+                                    center = pt
+                                )
+                                drawCircle(
+                                    color = WalnutBrown,
+                                    radius = 6.dp.toPx(),
+                                    center = pt
+                                )
+                                drawCircle(
+                                    color = Color.White,
+                                    radius = 3.dp.toPx(),
+                                    center = pt
+                                )
+                            } else {
+                                // Small neat node
+                                drawCircle(
+                                    color = WalnutBrown,
+                                    radius = 4.5.dp.toPx(),
+                                    center = pt
+                                )
+                                drawCircle(
+                                    color = Color.White,
+                                    radius = 2.dp.toPx(),
+                                    center = pt
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 4. Row of invisible clickable targets over columns to capture taps with standard ripple!
+                Row(
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    decades.forEach { dec ->
+                        val isNodeSelected = selectedDecade == dec
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(4.dp))
+                                .clickable { onDecadeClick(dec) }
+                                .background(
+                                    if (isNodeSelected) WalnutBrown.copy(alpha = 0.04f)
+                                    else Color.Transparent
+                                )
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // 5. Explicit, beautifully spaced years along X-Axis matching the Canvas step positions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                decades.forEach { dec ->
+                    val isNodeSelected = selectedDecade == dec
+                    Text(
+                        text = dec,
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = if (isNodeSelected) FontWeight.Bold else FontWeight.Normal,
+                        fontSize = 11.sp,
+                        color = if (isNodeSelected) WalnutBrown else MediumWarmBrown,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // Stat tag bar underneath
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val totalStoriesMapped = counts.values.sum()
+                Text(
+                    text = "Chart mapped $totalStoriesMapped memories",
+                    fontSize = 11.sp,
+                    color = MediumWarmBrown
+                )
+                
+                if (selectedDecade != null) {
+                    Text(
+                        text = "Clear Focus ×",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = WalnutBrown,
+                        modifier = Modifier.clickable { onDecadeClick("") }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun TimelineFeedTab(stories: List<Story>, viewModel: MainViewModel, onPlayStory: (Story) -> Unit) {
+    var searchQuery by remember { mutableStateOf("") }
+    var chronologicalOrderAscending by remember { mutableStateOf(true) } // default true = Oldest First (Historical chronology)
+    var selectedDecadeFocus by remember { mutableStateOf<String?>(null) }
+
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+
     if (stories.isEmpty()) {
         Box(
             modifier = Modifier
@@ -283,35 +575,216 @@ fun TimelineFeedTab(stories: List<Story>, viewModel: MainViewModel, onPlayStory:
             }
         }
     } else {
-        // Group stories by estimated decade to match the requested sectional layout!
-        // "Decades as sections (1940s, 1950s, 1960s...)"
-        val grouped = remember(stories) {
-            stories.groupBy { story ->
+        // Compile static decades for baseline chart tracking (always reflects full archive landscape)
+        val allDecades = remember(stories) {
+            val years = stories.mapNotNull { it.estimatedYear }
+            val minDec = if (years.isNotEmpty()) (years.minOrNull()!! / 10) * 10 else 1940
+            val maxDec = if (years.isNotEmpty()) (years.maxOrNull()!! / 10) * 10 else 2020
+            
+            val start = minOf(minDec, 1950)
+            val end = maxOf(maxDec, 2020)
+            (start..end step 10).map { "${it}s" }
+        }
+
+        val decadeCounts = remember(stories, allDecades) {
+            allDecades.associateWith { dec ->
+                val decInt = dec.dropLast(1).toIntOrNull() ?: 1970
+                stories.count { story ->
+                    val year = story.estimatedYear ?: 1970
+                    year >= decInt && year < decInt + 10
+                }
+            }
+        }
+
+        // Active filtered elements based on search query
+        val filteredStories = remember(stories, searchQuery) {
+            if (searchQuery.isBlank()) {
+                stories
+            } else {
+                stories.filter { story ->
+                    story.title.contains(searchQuery, ignoreCase = true) ||
+                    story.description.contains(searchQuery, ignoreCase = true) ||
+                    story.aiSummary?.contains(searchQuery, ignoreCase = true) == true ||
+                    story.aiTags?.contains(searchQuery, ignoreCase = true) == true
+                }
+            }
+        }
+
+        // Group the filtered elements by decade, and sort depending on user request
+        val grouped = remember(filteredStories, chronologicalOrderAscending) {
+            filteredStories.groupBy { story ->
                 val year = story.estimatedYear ?: 1970
                 val decadeStart = (year / 10) * 10
                 "${decadeStart}s"
-            }.toSortedMap(compareByDescending { it })
+            }.toSortedMap(if (chronologicalOrderAscending) compareBy { it } else compareByDescending { it })
+        }
+
+        // Map decade headers to their actual item indices in the lazy list
+        // Items in list:
+        // Item 0: Search & sort controls
+        // Item 1: InteractiveTimelineChart
+        // Item 2: Spacer / divider
+        // Headers start at Item 3
+        val decadeToIndexMap = remember(grouped) {
+            val map = mutableMapOf<String, Int>()
+            var currentIndex = 3
+            grouped.forEach { (decade, decadeStories) ->
+                map[decade] = currentIndex
+                currentIndex += 1 + decadeStories.size
+            }
+            map
         }
 
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize().testTag("timeline_list"),
             contentPadding = PaddingValues(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            grouped.forEach { (decade, decadeStories) ->
-                item {
-                    Text(
-                        text = "The $decade Era",
-                        fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp,
-                        color = WalnutBrown,
-                        modifier = Modifier.padding(vertical = 8.dp)
+            // Header Row: Search query field & chronological order toggles
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("timeline_search_field"),
+                        placeholder = { Text("Search memories, tags, topics...", fontSize = 13.sp) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = WalnutBrown, modifier = Modifier.size(18.dp)) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "Clear search query", tint = WalnutBrown)
+                                }
+                            }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = WalnutBrown,
+                            cursorColor = WalnutBrown
+                        ),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
                     )
-                }
 
-                items(decadeStories) { story ->
-                    KeeperTimelineCard(story = story, viewModel = viewModel, onPlay = { onPlayStory(story) })
+                    // Chronological Toggle Button
+                    OutlinedButton(
+                        onClick = { chronologicalOrderAscending = !chronologicalOrderAscending },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, WalnutBrown.copy(0.4f)),
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = AgedParchment),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("timeline_sort_toggle"),
+                        contentPadding = PaddingValues(horizontal = 12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SwapVert,
+                                contentDescription = "Toggle chronological direction",
+                                tint = WalnutBrown,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = if (chronologicalOrderAscending) "Oldest" else "Newest",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = WalnutBrown
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Roadmap Area Chart - The "Recharts" style visualizer
+            item {
+                InteractiveTimelineChart(
+                    decades = allDecades,
+                    counts = decadeCounts,
+                    selectedDecade = selectedDecadeFocus,
+                    onDecadeClick = { decade ->
+                        if (decade.isBlank()) {
+                            selectedDecadeFocus = null
+                        } else {
+                            selectedDecadeFocus = decade
+                            coroutineScope.launch {
+                                val targetIndex = decadeToIndexMap[decade]
+                                if (targetIndex != null) {
+                                    listState.animateScrollToItem(targetIndex)
+                                }
+                            }
+                        }
+                    }
+                )
+            }
+
+            item {
+                Spacer(modifier = Modifier.height(2.dp))
+            }
+
+            // Render current filtered groups
+            if (grouped.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 48.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = Icons.Default.HourglassEmpty,
+                                contentDescription = null,
+                                tint = MediumWarmBrown.copy(0.4f),
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text("No memories match your filter criteria.", fontWeight = FontWeight.Bold, color = NearBlackWarm, fontSize = 14.sp)
+                            Text("Try searching another keyword or clearing search term.", color = MediumWarmBrown, fontSize = 11.sp)
+                        }
+                    }
+                }
+            } else {
+                grouped.forEach { (decade, decadeStories) ->
+                    item {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(WalnutBrown)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "The $decade Era",
+                                fontFamily = FontFamily.Serif,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 21.sp,
+                                color = WalnutBrown
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Divider(
+                                color = WalnutBrown.copy(alpha = 0.15f),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    items(decadeStories) { story ->
+                        KeeperTimelineCard(story = story, viewModel = viewModel, onPlay = { onPlayStory(story) })
+                    }
                 }
             }
         }
