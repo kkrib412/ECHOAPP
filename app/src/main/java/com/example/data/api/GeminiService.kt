@@ -105,4 +105,34 @@ object GeminiService {
             "Connection Error: ${e.message}"
         }
     }
+
+    suspend fun generateInterviewPrompt(topic: String, category: String?): String {
+        val apiKey = BuildConfig.GEMINI_API_KEY
+        if (apiKey.isEmpty() || apiKey == "MY_GEMINI_API_KEY") {
+            return "Please configure your GEMINI_API_KEY in the Secrets panel."
+        }
+
+        val prompt = """
+            We want to help a family member get started with recording their oral history.
+            They want to record a specific life story or memory about this topic: "$topic".
+            ${if (!category.isNullOrBlank()) "The topic category is: $category." else ""}
+            
+            Write a single, deeply engaging, evocative, and warm interview question or prompt (1 to 2 sentences maximum) that will spark their visual and emotional memory.
+            Ask something that prompts them to describe feelings, smells, sounds, or visual details.
+            Write only the question or prompt directly. Do NOT include any quotation marks, introductory text, conversational pleasantries, or labels.
+        """.trimIndent()
+
+        val request = GenerateContentRequest(
+            contents = listOf(Content(parts = listOf(Part(text = prompt)))),
+            systemInstruction = Content(parts = listOf(Part(text = "You are an expert biographer and oral historian who asks beautifully crafted, evocative interview prompts that gently unlock nostalgic family memories.")))
+        )
+
+        return try {
+            val response = RetrofitClient.service.generateContent(apiKey, request)
+            response.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text?.trim()?.removeSurrounding("\"")
+                ?: "Could you share the story of $topic? What did it feel like, and what stands out most in your mind?"
+        } catch (e: Exception) {
+            "Could you share the story of $topic? What did it feel like, and what stands out most in your mind? (API offine: ${e.localizedMessage})"
+        }
+    }
 }

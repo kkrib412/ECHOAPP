@@ -823,6 +823,24 @@ class MainViewModel(private val repository: FamilyArchiveRepository) : ViewModel
         }
     }
 
+    private val _isGeneratingInterviewPrompt = MutableStateFlow(false)
+    val isGeneratingInterviewPrompt = _isGeneratingInterviewPrompt.asStateFlow()
+
+    fun generateInterviewPrompt(topic: String, category: String?, onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            _isGeneratingInterviewPrompt.value = true
+            try {
+                val prompt = com.example.data.api.GeminiService.generateInterviewPrompt(topic, category)
+                onResult(prompt)
+            } catch (e: Exception) {
+                Log.e("MainViewModel", "Error generating interview prompt", e)
+                onResult("Could you share the story of $topic? What did it feel like, and what stands out most in your mind?")
+            } finally {
+                _isGeneratingInterviewPrompt.value = false
+            }
+        }
+    }
+
     fun deleteRelative(relativeId: String) {
         viewModelScope.launch {
             repository.deleteRelative(relativeId)

@@ -208,7 +208,7 @@ fun KeeperDashboardScreen(viewModel: MainViewModel) {
             ) {
                 when (activeTab) {
                     0 -> TimelineFeedTab(stories = stories, viewModel = viewModel, onPlayStory = { viewModel.selectStory(it) })
-                    1 -> AskPromptsTab(onSubmitPrompt = { category, text -> viewModel.submitKeeperQuestion(category, text) })
+                    1 -> AskPromptsTab(viewModel = viewModel, onSubmitPrompt = { category, text -> viewModel.submitKeeperQuestion(category, text) })
                     2 -> HeritageMapScreen(viewModel = viewModel)
                     3 -> RecipesTab(viewModel = viewModel)
                     4 -> FamilyTreeTab(relatives = relatives, stories = stories, viewModel = viewModel)
@@ -500,7 +500,7 @@ fun MemoryReactionsBar(
 }
 
 @Composable
-fun AskPromptsTab(onSubmitPrompt: (String, String) -> Unit) {
+fun AskPromptsTab(viewModel: MainViewModel, onSubmitPrompt: (String, String) -> Unit) {
     val categories = listOf(
         "Childhood & Growing Up",
         "Love & Marriage",
@@ -610,10 +610,106 @@ fun AskPromptsTab(onSubmitPrompt: (String, String) -> Unit) {
             }
         }
 
+        // Gemini API Interview Prompt Generator Card
+        item {
+            var topicText by remember { mutableStateOf("") }
+            val isGenerating by viewModel.isGeneratingInterviewPrompt.collectAsState()
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = WalnutBrown.copy(alpha = 0.05f)),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, WalnutBrown.copy(alpha = 0.15f)),
+                modifier = Modifier.fillMaxWidth().testTag("gemini_prompt_generator_card")
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = "Gemini AI",
+                            tint = WalnutBrown,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = "GEMINI CO-WRITER",
+                            fontFamily = FontFamily.SansSerif,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            color = WalnutBrown,
+                            letterSpacing = 1.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Spark a Custom Memory",
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = NearBlackWarm
+                    )
+                    Text(
+                        text = "Describe a specific story or topic, and Gemini will craft an evocative interview question to get them writing or talking.",
+                        fontSize = 12.sp,
+                        color = MediumWarmBrown,
+                        lineHeight = 16.sp
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    OutlinedTextField(
+                        value = topicText,
+                        onValueChange = { topicText = it },
+                        modifier = Modifier.fillMaxWidth().testTag("gemini_topic_input"),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = WalnutBrown,
+                            cursorColor = WalnutBrown
+                        ),
+                        placeholder = { Text("e.g. Grandma's first day of nursing school, or moving to Denver in 1974", fontSize = 13.sp) },
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Button(
+                        onClick = {
+                            if (topicText.isNotBlank()) {
+                                viewModel.generateInterviewPrompt(topicText, selectedCategory) { craftedQuestion ->
+                                    promptText = craftedQuestion
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = WalnutBrown),
+                        enabled = topicText.isNotBlank() && !isGenerating,
+                        modifier = Modifier.fillMaxWidth().height(44.dp).testTag("gemini_generate_btn"),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        if (isGenerating) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Crafting question...", fontSize = 13.sp, color = Color.White)
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Generate Interview Prompt", fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
         // Custom / Pregenerated Question Field
         item {
             Text(
-                text = "2. Prompt to Send Grandma:",
+                text = "2. Prompt to Send Grandma (or preview generated):",
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
                 color = WalnutBrown
