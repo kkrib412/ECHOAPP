@@ -136,6 +136,35 @@ fun KeeperDashboardScreen(viewModel: MainViewModel) {
                     )
                 )
             }
+        },
+        floatingActionButton = {
+            var showHeirloomDialog by remember { mutableStateOf(false) }
+            FloatingActionButton(
+                onClick = { showHeirloomDialog = true },
+                containerColor = WalnutBrown,
+                contentColor = Color.White,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.testTag("keeper_heirloom_fab")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CameraAlt,
+                        contentDescription = "Preserve Heirloom"
+                    )
+                    Text("Preserve Heirloom", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+            }
+
+            if (showHeirloomDialog) {
+                HeirloomPreservationDialog(
+                    viewModel = viewModel,
+                    onDismiss = { showHeirloomDialog = false }
+                )
+            }
         }
     ) { innerPadding ->
         Column(

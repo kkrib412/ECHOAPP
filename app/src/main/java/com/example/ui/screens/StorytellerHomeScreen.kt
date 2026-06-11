@@ -470,6 +470,69 @@ fun StorytellerHomeScreen(viewModel: MainViewModel, onNavigateToRecord: (promptI
                             }
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    var showHeirloomDialog by remember { mutableStateOf(false) }
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showHeirloomDialog = true }
+                            .testTag("storyteller_heirloom_card"),
+                        colors = CardDefaults.cardColors(containerColor = AgedParchment),
+                        shape = RoundedCornerShape(24.dp),
+                        border = BorderStroke(1.dp, WalnutBrown.copy(alpha = 0.25f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(20.dp).fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(WalnutBrown),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CameraAlt,
+                                        contentDescription = "Preserve Heirlooms",
+                                        tint = WarmOffWhite,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(16.dp))
+                                Column {
+                                    Text(
+                                        text = "Preserve Family Heirlooms",
+                                        fontFamily = FontFamily.Serif,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 18.sp,
+                                        color = NearBlackWarm
+                                    )
+                                    Text(
+                                        text = "Capture Photos & Record Memory Stories",
+                                        fontSize = 12.sp,
+                                        color = MediumWarmBrown
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = "Expand",
+                                tint = WalnutBrown
+                            )
+                        }
+                    }
+
+                    if (showHeirloomDialog) {
+                        HeirloomPreservationDialog(
+                            viewModel = viewModel,
+                            onDismiss = { showHeirloomDialog = false }
+                        )
+                    }
                 }
 
                 // SECTION 1: PROMPT OF THE WEEK (Editorial Style card matching HTML exactly)

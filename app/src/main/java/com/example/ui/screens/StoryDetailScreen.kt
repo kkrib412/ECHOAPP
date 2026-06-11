@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -442,6 +444,16 @@ fun TEXT_LABEL(text: String, color: Color) {
 
 @Composable
 fun RetroPhoto(photoKey: String, modifier: Modifier = Modifier) {
+    if (photoKey.startsWith("/") || (!photoKey.startsWith("photo_") && photoKey.isNotBlank())) {
+        AsyncImage(
+            model = File(photoKey),
+            contentDescription = "Family Heirloom or Document Photo",
+            modifier = modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop
+        )
+        return
+    }
+
     val brush = remember(photoKey) {
         Brush.verticalGradient(
             colors = when (photoKey) {

@@ -493,6 +493,64 @@ class MainViewModel(private val repository: FamilyArchiveRepository) : ViewModel
         finalFile?.let { recordingFile = null }
     }
 
+    fun savePhotoVoiceStory(
+        title: String,
+        description: String,
+        estimatedYear: Int?,
+        photoPath: String?,
+        category: String
+    ) {
+        if (_isRecording.value) {
+            stopRecordingOnly()
+        }
+
+        val finalFile = recordingFile
+        val durationSec = _recordingSeconds.value
+        val vault = currentVault.value ?: return
+
+        viewModelScope.launch {
+            val storyId = UUID.randomUUID().toString()
+            
+            val generatedTranscript = if (finalFile != null && finalFile.exists() && durationSec > 0) {
+                runOfflineTranscription(title, durationSec)
+            } else {
+                "Preserved heirloom and documentation details."
+            }
+            
+            val summaryAndStats = runOfflineAIAnalysis(title, generatedTranscript, estimatedYear)
+
+            val newStory = Story(
+                id = storyId,
+                vaultId = vault.id,
+                storytellerId = repository.currentUserId.value ?: "unknown",
+                type = "PHOTO_VOICE",
+                title = title.ifBlank { "Unidentified Heirloom" },
+                description = description.ifBlank { "Preserved in family archive." },
+                mediaUrl = if (finalFile != null && finalFile.exists() && durationSec > 0) finalFile.absolutePath else null,
+                thumbnailUrl = photoPath,
+                transcriptText = generatedTranscript,
+                transcriptSegments = null,
+                aiSummary = summaryAndStats.summary,
+                aiGoldenQuote = summaryAndStats.goldenQuote,
+                aiTags = "$category, Heirloom, Documentation, ${summaryAndStats.tags}",
+                peopleMentioned = summaryAndStats.people,
+                placesMentioned = summaryAndStats.places,
+                estimatedYear = estimatedYear ?: summaryAndStats.suggestedYear,
+                emotionalTone = summaryAndStats.emotion,
+                timelineYear = estimatedYear ?: summaryAndStats.suggestedYear,
+                duration = durationSec * 1000,
+                createdAt = System.currentTimeMillis()
+            )
+
+            repository.saveStory(newStory)
+
+            _recordingSeconds.value = 0L
+            _waveformAmplitude.value = 0f
+            recordingFile = null
+            Log.d("MainViewModel", "Heirloom story saved with photo and oral narration: ${newStory.title}")
+        }
+    }
+
     fun cancelRecording() {
         stopStory() // Ensure preview playback is stopped immediately
 
