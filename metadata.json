@@ -1,0 +1,6 @@
+{
+  "name": "Family Archive",
+  "description": "A private, digital heirloom ensuring the life stories, memories, and wisdom of elderly relatives are beautifully captured and preserved.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
