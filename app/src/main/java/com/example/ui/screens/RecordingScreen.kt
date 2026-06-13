@@ -37,6 +37,12 @@ import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import java.util.Locale
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import java.io.File
+import android.widget.Toast
 
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
@@ -201,6 +207,26 @@ fun ActiveVoiceRecorder(
     var storyTitle by remember { mutableStateOf("") }
     var storyDescription by remember { mutableStateOf("") }
     var storyYear by remember { mutableStateOf("") }
+    var storyPhotoPath by remember { mutableStateOf<String?>(null) }
+
+    val recordGalleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val file = File(context.cacheDir, "story_${System.currentTimeMillis()}.jpg")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    file.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                storyPhotoPath = file.absolutePath
+                Toast.makeText(context, "Memory photo selected!", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(context, "Failed to copy image: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     // Pre-populate prompt question if available to save time
     LaunchedEffect(promptId) {
@@ -675,6 +701,86 @@ fun ActiveVoiceRecorder(
                                     .fillMaxWidth()
                                     .testTag("post_save_year_input")
                             )
+
+                            // Photo Attachment Section
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "ASSOCIATE MEMORY PHOTO",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = DarkPrimary,
+                                letterSpacing = 1.2.sp
+                            )
+
+                            if (storyPhotoPath == null) {
+                                OutlinedButton(
+                                    onClick = { recordGalleryLauncher.launch("image/*") },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, DarkPrimary.copy(alpha = 0.6f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = DarkPrimary),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("post_save_photo_picker_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.PhotoLibrary,
+                                        contentDescription = "Select a Photo",
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Choose Photo File", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(BorderStroke(1.dp, DarkPrimary.copy(alpha = 0.3f)), RoundedCornerShape(12.dp))
+                                        .padding(12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(220.dp, 160.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color.Black.copy(0.2f))
+                                    ) {
+                                        AsyncImage(
+                                            model = File(storyPhotoPath!!),
+                                            contentDescription = "Selected Memory Photo Preview",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+
+                                        IconButton(
+                                            onClick = { storyPhotoPath = null },
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(4.dp)
+                                                .background(Color.Black.copy(0.6f), CircleShape)
+                                                .size(28.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = "Clear Photo attachment",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = "Photo Associated Successfully",
+                                        color = DarkTextPrimary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Tap X to remove the file association.",
+                                        color = DarkTextSecondary,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -712,7 +818,7 @@ fun ActiveVoiceRecorder(
                                         "Memory of ${java.text.SimpleDateFormat("MMM dd, yyyy", Locale.US).format(java.util.Date())}"
                                     }
                                     val parsedYear = storyYear.toIntOrNull()
-                                    viewModel.stopRecordingAndSave(finalTitle, storyDescription, parsedYear)
+                                    viewModel.stopRecordingAndSave(finalTitle, storyDescription, parsedYear, storyPhotoPath)
                                     showSuccessDialog = true
                                 }
                             },

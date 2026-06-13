@@ -426,7 +426,7 @@ class MainViewModel(private val repository: FamilyArchiveRepository) : ViewModel
         Log.d("MainViewModel", "Recording stopped successfully. File preserved: ${recordingFile?.absolutePath}")
     }
 
-    fun stopRecordingAndSave(title: String, description: String, estimatedYear: Int?) {
+    fun stopRecordingAndSave(title: String, description: String, estimatedYear: Int?, photoPath: String? = null) {
         if (_isRecording.value) {
             stopRecordingOnly()
         }
@@ -447,11 +447,11 @@ class MainViewModel(private val repository: FamilyArchiveRepository) : ViewModel
                     id = storyId,
                     vaultId = vault.id,
                     storytellerId = repository.currentUserId.value ?: "unknown",
-                    type = "VOICE",
+                    type = if (photoPath != null) "PHOTO_VOICE" else "VOICE",
                     title = title.ifBlank { "Untitled Memory" },
                     description = description.ifBlank { "Recorded on family archive." },
                     mediaUrl = finalFile.absolutePath,
-                    thumbnailUrl = null,
+                    thumbnailUrl = photoPath,
                     transcriptText = generatedTranscript,
                     transcriptSegments = null,
                     aiSummary = summaryAndStats.summary,
